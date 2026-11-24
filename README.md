@@ -426,6 +426,32 @@ The repo list will be read from `~/.config/ghreport/config.yaml` if it exists, o
 - Ensure `~/.config/ghreport/config.yaml` is mounted and contains the repo under `subscribedRepos`
 - Config changes via the UI take effect on the next refresh — no restart needed
 
+**Diff fails with "non-fast-forward" error**
+- Occurs after the Podman machine is restarted; the cached `refs/base/main` ref in `/data/diff-cache/` is stale relative to the remote
+- Fixed in server.js with a force-fetch prefix (`+refs/heads/...`) — if you see this on an older build, `make build` to pick up the fix
+
+**Container can't reach GitHub after Mac wakes from sleep (macOS 26 / applehv)**
+- Symptom: GraphQL timeouts, "Using stale cache" warnings in `podman logs pr-dashboard`, REST rate limit frozen in the perf bar
+- Root cause: Apple's hypervisor networking bridge silently breaks on sleep/wake under macOS 26 (Tahoe)
+- Quick fix: `podman machine stop && podman machine start && make up`
+- Permanent fix: install `sleepwatcher` to auto-restart the machine on every wake:
+  ```bash
+  brew install sleepwatcher
+
+  cat > ~/.wakeup << 'EOF'
+  #!/bin/bash
+  export PATH="/opt/homebrew/bin:$PATH"
+  sleep 10
+  podman machine stop >> ~/.wakeup.log 2>&1
+  sleep 3
+  podman machine start >> ~/.wakeup.log 2>&1
+  EOF
+
+  chmod +x ~/.wakeup
+  brew services start sleepwatcher
+  ```
+  Logs land in `~/.wakeup.log`. After the machine restarts, run `make up` to bring containers back.
+
 **Container won't start**
 - `podman ps -a` and `podman logs pr-dashboard --tail 50`
 - `make clean && make build` to rebuild from scratch
