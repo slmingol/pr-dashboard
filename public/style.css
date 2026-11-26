@@ -706,7 +706,6 @@ h1 {
   gap: 0.75rem;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
 }
 
 .pr-number {
