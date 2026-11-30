@@ -18,7 +18,8 @@ const log = {
     } else {
       const tag = { info: 'INFO', warn: 'WARN', error: 'ERR ' }[level];
       const extra = ctx && Object.keys(ctx).length ? ' ' + JSON.stringify(ctx) : '';
-      process.stdout.write(`[${tag}] ${msg}${extra}\n`);
+      const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      process.stdout.write(`${ts} [${tag}] ${msg}${extra}\n`);
     }
   },
   info:  (msg, ctx = {}) => log._write('info',  msg, ctx),
@@ -419,6 +420,7 @@ app.use(express.static('public'));
 let _cachedUser = null;
 let _cachedUserAt = 0;
 let _cachedUserFailed = false;
+let _lastLoggedUser = null;
 async function getCurrentUser() {
   const age = Date.now() - _cachedUserAt;
   if (_cachedUserAt > 0 && age < (_cachedUserFailed ? 35 * 60 * 1000 : 10 * 60 * 1000)) {
@@ -1023,7 +1025,10 @@ app.get('/api/prs', async (req, res) => {
     
     // Get current user and check reviews
     const currentUser = await getCurrentUser();
-    log.info(`Current authenticated user: ${currentUser}`);
+    if (currentUser !== _lastLoggedUser) {
+      log.info(`Current authenticated user: ${currentUser}`);
+      _lastLoggedUser = currentUser;
+    }
     
     let hitCount = 0, missCount = 0, ghFetchMs = 0;
 
@@ -1051,7 +1056,10 @@ app.get('/api/prs', async (req, res) => {
       // Stale entries outside the cap are served from cache; they'll refresh next call.
       const MAX_REVIEW_BATCH = 20;
       const missesToFetch = misses.slice(0, MAX_REVIEW_BATCH);
-      log.info(`Review cache: ${hitCount} hits, ${missCount} misses (fetching ${missesToFetch.length})`);
+      const deferred = misses.length - missesToFetch.length;
+      const cacheNote = hitCount === 0 && missCount > 0 ? ' (cold)' : '';
+      const fetchNote = deferred > 0 ? `, ${deferred} deferred` : '';
+      log.info(`Review cache: ${hitCount} hits, ${missCount} misses — fetching ${missesToFetch.length}${fetchNote}${cacheNote}`);
 
       // Fetch misses via GraphQL batch — 20 PRs → 1 request instead of 60 REST calls.
       // Skip if another batch is already running — serve stale cache for this request.
@@ -1362,7 +1370,8 @@ app.get('/api/refresh-ghreport-stream', async (req, res) => {
       );
     }
 
-    log.info(`PR list fetch complete. Found ${prs.length} open PRs across ${repos.length} repos (${listHits} cached / ${listMisses} fetched).`);
+    const coldLabel = listHits === 0 ? ' (cold start)' : '';
+    log.info(`PR list fetch complete. Found ${prs.length} open PRs across ${repos.length} repos (${listHits} cached / ${listMisses} fetched${coldLabel}).`);
     sendProgress(100, `Complete! Found ${prs.length} open PRs (${listHits}/${repos.length} repos unchanged).`);
     sendEvent({ success: true, prCount: prs.length, complete: true });
 
