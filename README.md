@@ -445,12 +445,13 @@ The repo list will be read from `~/.config/ghreport/config.yaml` if it exists, o
   podman machine stop >> ~/.wakeup.log 2>&1
   sleep 3
   podman machine start >> ~/.wakeup.log 2>&1
+  make -C /path/to/pr-dashboard up >> ~/.wakeup.log 2>&1
   EOF
 
   chmod +x ~/.wakeup
   brew services start sleepwatcher
   ```
-  Logs land in `~/.wakeup.log`. After the machine restarts, run `make up` to bring containers back.
+  Replace `/path/to/pr-dashboard` with the actual repo path (e.g. `~/dev/projects/pr-dashboard`). Logs land in `~/.wakeup.log`. The script restarts the Podman machine and brings containers back up automatically on every wake.
 
 **Container won't start**
 - `podman ps -a` and `podman logs pr-dashboard --tail 50`
