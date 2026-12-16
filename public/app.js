@@ -1,4 +1,5 @@
 let allPRs = [];
+let ghUsername = null;
 let filteredPRs = [];
 let hiddenPRs = {};
 let watchOnlyRepos = {};
@@ -275,6 +276,7 @@ async function fetchPRs(force = false) {
     
     if (data.success) {
       allPRs = data.prs;
+      if (data.currentUser) ghUsername = data.currentUser;
 
       // Update GitHub API timing display
       if (data.perf) {
@@ -1896,7 +1898,7 @@ function fmtDuration(ms) {
 
 function computeAnalytics(prs) {
   const now = Date.now();
-  const activity = { APPROVED: 0, CHANGES_REQUESTED: 0, COMMENTED: 0, pending: 0 };
+  const activity = { APPROVED: 0, CHANGES_REQUESTED: 0, COMMENTED: 0, pending: 0, dismissed: 0 };
   const byRepo = {};
   const ageBuckets = { '<1d': 0, '1-3d': 0, '3-7d': 0, '>1w': 0 };
   const responseTimes = [];
@@ -1904,9 +1906,11 @@ function computeAnalytics(prs) {
   for (const pr of prs) {
     if (pr.state !== 'OPEN' && pr.state !== 'open') continue;
 
+    const isOwn = ghUsername && pr.author?.login === ghUsername;
     const rs = pr.reviewStatus;
     if (rs?.hasReviewed && rs.state) activity[rs.state] = (activity[rs.state] || 0) + 1;
-    else activity.pending++;
+    else if (rs?.allDismissed) activity.dismissed++;
+    else if (!isOwn) activity.pending++;
 
     const repo = pr.repo || pr.repository?.nameWithOwner || '';
     if (!byRepo[repo]) byRepo[repo] = { total: 0, reviewed: 0 };
@@ -1945,6 +1949,7 @@ function renderAnalyticsPanel() {
     { label: 'Changes requested',  value: activity.CHANGES_REQUESTED,  color: 'var(--danger)'  },
     { label: 'Commented',          value: activity.COMMENTED,          color: 'var(--warning)'  },
     { label: 'Pending your review',value: activity.pending,            color: 'var(--primary)'  },
+    { label: 'Re-review needed',   value: activity.dismissed,          color: 'var(--text-muted)' },
   ];
   activityEl.innerHTML = actRows.map(r => `
     <div class="analytics-stat-row">
