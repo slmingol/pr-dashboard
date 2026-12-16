@@ -1,5 +1,6 @@
 let allPRs = [];
 let ghUsername = null;
+let ageFilter = null; // '<1d' | '1-3d' | '3-7d' | '>1w' | null
 let filteredPRs = [];
 let hiddenPRs = {};
 let watchOnlyRepos = {};
@@ -134,6 +135,7 @@ function resetFilters() {
   document.getElementById('filter-ci-fail').checked = false;
   document.getElementById('filter-ci-pass').checked = false;
   ['filterSearch', 'filterState', 'filterShowHidden', 'filterShowDrafts', 'filterConflicts', 'filterCiFail', 'filterCiPass'].forEach(k => localStorage.removeItem(k));
+  ageFilter = null;
   filterAndRenderPRs();
 }
 
@@ -408,7 +410,15 @@ function filterAndRenderPRs() {
     const matchesConflict = !onlyConflicts || pr.mergeableState === 'dirty';
     const matchesCiFail = !onlyCiFail || pr.ciStatus?.state === 'FAILURE';
     const matchesCiPass = !onlyCiPass || pr.ciStatus == null || pr.ciStatus.state === 'SUCCESS';
-    return matchesSearch && matchesState && matchesHidden && matchesDraft && matchesConflict && matchesCiFail && matchesCiPass;
+    let matchesAge = true;
+    if (ageFilter) {
+      const ageDays = pr.updatedAt ? (Date.now() - new Date(pr.updatedAt)) / 86400000 : 0;
+      if      (ageFilter === '<1d')  matchesAge = ageDays < 1;
+      else if (ageFilter === '1-3d') matchesAge = ageDays >= 1 && ageDays < 3;
+      else if (ageFilter === '3-7d') matchesAge = ageDays >= 3 && ageDays < 7;
+      else if (ageFilter === '>1w')  matchesAge = ageDays >= 7;
+    }
+    return matchesSearch && matchesState && matchesHidden && matchesDraft && matchesConflict && matchesCiFail && matchesCiPass && matchesAge;
   });
 
   const currentIds = new Set(allPRs.map(pr => `${pr.repo}#${pr.number}`));
@@ -1972,12 +1982,24 @@ function renderAnalyticsPanel() {
   // Age distribution
   const ageEl = document.getElementById('analytics-age');
   const maxAge = Math.max(...Object.values(ageBuckets), 1);
-  ageEl.innerHTML = Object.entries(ageBuckets).map(([label, count]) => `
-    <div class="analytics-bar-row">
+  ageEl.innerHTML = Object.entries(ageBuckets).map(([label, count]) => {
+    const active = ageFilter === label;
+    return `
+    <div class="analytics-bar-row" data-age="${label}" style="cursor:pointer;border-radius:4px;padding:2px 4px;${active ? 'background:var(--primary-dim,rgba(88,166,255,0.15));outline:1px solid var(--primary)' : ''}" title="Click to filter PRs by age">
       <span class="analytics-bar-label">${label}</span>
-      <div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${Math.round(count / maxAge * 100)}%"></div></div>
+      <div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${Math.round(count / maxAge * 100)}%;${active ? 'background:var(--primary)' : ''}"></div></div>
       <span class="analytics-bar-count">${count}</span>
-    </div>`).join('');
+    </div>`;
+  }).join('');
+  ageEl.querySelectorAll('[data-age]').forEach(el => {
+    el.addEventListener('click', () => {
+      const label = el.dataset.age;
+      ageFilter = ageFilter === label ? null : label;
+      renderAnalyticsPanel();
+      filterAndRenderPRs();
+      if (ageFilter) document.getElementById('pr-list')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
 
   // Response time
   const rtEl = document.getElementById('analytics-activity');
