@@ -405,7 +405,7 @@ function filterAndRenderPRs() {
     const matchesState = stateFilter === 'all' || pr.state === stateFilter;
     const prId = `${pr.repo}#${pr.number}`;
     const isHidden = hiddenPRs.hasOwnProperty(prId);
-    const matchesHidden = showHidden || !isHidden || ageFilter !== null;
+    const matchesHidden = showHidden || !isHidden;
     const matchesDraft = showDrafts || !pr.isDraft;
     const matchesConflict = !onlyConflicts || pr.mergeableState === 'dirty';
     const matchesCiFail = !onlyCiFail || pr.ciStatus?.state === 'FAILURE';
