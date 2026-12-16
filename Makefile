@@ -41,7 +41,7 @@ up:
 
 pull:
 	@printf "Pulling $(REGISTRY_IMAGE):edge... "; \
-	$(RUNTIME) pull $(REGISTRY_IMAGE):edge > /dev/null 2>&1 \
+	$(RUNTIME) pull --platform linux/amd64 $(REGISTRY_IMAGE):edge > /dev/null 2>&1 \
 	&& printf "done.\n" || (printf "FAILED\n"; exit 1)
 
 down:
