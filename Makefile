@@ -1,4 +1,4 @@
-.PHONY: up down build rebuild prod restart logs watch shell clean list
+.PHONY: up down pull build rebuild prod restart logs watch shell clean list
 
 # Auto-detect podman or docker
 RUNTIME := $(shell command -v podman 2>/dev/null | xargs basename 2>/dev/null || echo docker)
@@ -18,6 +18,7 @@ list:
 	@printf "Runtime: \033[36m$(RUNTIME)\033[0m\n\n"
 	@printf "\033[1mDevelopment\033[0m\n"
 	@printf "  \033[32mup\033[0m        Start in dev mode (live reload via override)\n"
+	@printf "  \033[32mpull\033[0m      Pull latest :edge image from ghcr.io\n"
 	@printf "  \033[32mdown\033[0m      Stop and remove container\n"
 	@printf "  \033[32mrestart\033[0m   Restart running container\n"
 	@printf "  \033[32mlogs\033[0m      Tail container logs\n"
@@ -31,10 +32,17 @@ list:
 	@printf "  \033[31mclean\033[0m     Remove container and image\n"
 	@printf "  \033[90mlist\033[0m      Show this help\n"
 
+REGISTRY_IMAGE := ghcr.io/slmingol/pr-dashboard
+
 # ─── Development ─────────────────────────────────────────────────────────────
 
 up:
 	@BUILD_VERSION=$(BUILD_VERSION) $(COMPOSE) up -d > /dev/null 2>&1
+
+pull:
+	@printf "Pulling $(REGISTRY_IMAGE):edge... "; \
+	$(RUNTIME) pull $(REGISTRY_IMAGE):edge > /dev/null 2>&1 \
+	&& printf "done.\n" || (printf "FAILED\n"; exit 1)
 
 down:
 	@$(COMPOSE) down > /dev/null 2>&1

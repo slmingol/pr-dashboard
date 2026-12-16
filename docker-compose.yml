@@ -1,5 +1,6 @@
 services:
   pr-dashboard:
+    image: ghcr.io/slmingol/pr-dashboard:edge
     build:
       context: .
       args:
