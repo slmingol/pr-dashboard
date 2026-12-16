@@ -1898,7 +1898,7 @@ function fmtDuration(ms) {
 
 function computeAnalytics(prs) {
   const now = Date.now();
-  const activity = { APPROVED: 0, CHANGES_REQUESTED: 0, COMMENTED: 0, pending: 0, dismissed: 0 };
+  const activity = { APPROVED: 0, CHANGES_REQUESTED: 0, COMMENTED: 0, pending: 0, dismissed: 0, approvedOpen: 0, uncached: 0 };
   const byRepo = {};
   const ageBuckets = { '<1d': 0, '1-3d': 0, '3-7d': 0, '>1w': 0 };
   const responseTimes = [];
@@ -1908,14 +1908,24 @@ function computeAnalytics(prs) {
 
     const isOwn = ghUsername && pr.author?.login === ghUsername;
     const rs = pr.reviewStatus;
-    if (rs?.hasReviewed && rs.state) activity[rs.state] = (activity[rs.state] || 0) + 1;
-    else if (rs?.allDismissed) activity.dismissed++;
-    else if (!isOwn) activity.pending++;
+    const fetched = rs?.updatedAt != null; // updatedAt only set after actual fetch
+
+    if (rs?.hasReviewed && rs.state) {
+      activity[rs.state] = (activity[rs.state] || 0) + 1;
+      if (rs.state === 'APPROVED') activity.approvedOpen++;
+    } else if (rs?.allDismissed) {
+      activity.dismissed++;
+    } else if (!fetched && !isOwn) {
+      activity.uncached++;
+    } else if (!isOwn) {
+      activity.pending++;
+    }
 
     const repo = pr.repo || pr.repository?.nameWithOwner || '';
-    if (!byRepo[repo]) byRepo[repo] = { total: 0, reviewed: 0 };
+    if (!byRepo[repo]) byRepo[repo] = { total: 0, reviewed: 0, pending: 0 };
     byRepo[repo].total++;
     if (rs?.hasReviewed) byRepo[repo].reviewed++;
+    else if (fetched && !isOwn && !rs?.allDismissed) byRepo[repo].pending++;
 
     const ageDays = pr.updatedAt ? (now - new Date(pr.updatedAt)) / 86400000 : 0;
     if      (ageDays < 1)  ageBuckets['<1d']++;
@@ -1945,14 +1955,16 @@ function renderAnalyticsPanel() {
   // Activity
   const activityEl = document.getElementById('analytics-activity');
   const actRows = [
-    { label: 'Approved',           value: activity.APPROVED,           color: 'var(--success)' },
-    { label: 'Changes requested',  value: activity.CHANGES_REQUESTED,  color: 'var(--danger)'  },
-    { label: 'Commented',          value: activity.COMMENTED,          color: 'var(--warning)'  },
-    { label: 'Pending your review',value: activity.pending,            color: 'var(--primary)'  },
-    { label: 'Re-review needed',   value: activity.dismissed,          color: 'var(--text-muted)' },
+    { label: 'Approved',                  value: activity.APPROVED,           color: 'var(--success)' },
+    { label: 'Approved, waiting to merge',value: activity.approvedOpen,       color: 'var(--success)', dim: true },
+    { label: 'Changes requested',         value: activity.CHANGES_REQUESTED,  color: 'var(--danger)'  },
+    { label: 'Commented',                 value: activity.COMMENTED,          color: 'var(--warning)'  },
+    { label: 'Pending your review',       value: activity.pending,            color: 'var(--primary)'  },
+    { label: 'Re-review needed',          value: activity.dismissed,          color: 'var(--text-muted)' },
+    { label: 'Not yet fetched',           value: activity.uncached,           color: 'var(--text-muted)', dim: true },
   ];
   activityEl.innerHTML = actRows.map(r => `
-    <div class="analytics-stat-row">
+    <div class="analytics-stat-row" style="${r.dim ? 'opacity:0.6;font-size:0.85em;padding-left:0.75rem' : ''}">
       <span class="analytics-stat-label" style="color:${r.color}">${r.label}</span>
       <span class="analytics-stat-value">${r.value}</span>
     </div>`).join('');
@@ -1983,17 +1995,16 @@ function renderAnalyticsPanel() {
 
   // Repos table (top 10 by PR count)
   const reposEl = document.getElementById('analytics-repos');
-  const sorted = Object.entries(byRepo).sort((a, b) => b[1].total - a[1].total).slice(0, 10);
-  const maxPRs = Math.max(...sorted.map(([, v]) => v.total), 1);
+  const sorted = Object.entries(byRepo).sort((a, b) => b[1].pending - a[1].pending || b[1].total - a[1].total).slice(0, 10);
   reposEl.innerHTML = `
     <table class="analytics-repo-table">
-      <thead><tr><th>Repo</th><th>Open PRs</th><th>Reviewed</th><th>Pending</th></tr></thead>
+      <thead><tr><th>Repo</th><th>Open PRs</th><th>Reviewed</th><th>Needs Review</th></tr></thead>
       <tbody>${sorted.map(([repo, v]) => `
         <tr>
           <td>${repo.split('/')[1] || repo}</td>
           <td>${v.total}</td>
           <td style="color:var(--success)">${v.reviewed}</td>
-          <td style="color:var(--warning)">${v.total - v.reviewed}</td>
+          <td style="color:${v.pending > 0 ? 'var(--warning)' : 'var(--text-muted)'}">${v.pending}</td>
         </tr>`).join('')}
       </tbody>
     </table>`;
