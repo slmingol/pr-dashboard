@@ -1935,7 +1935,7 @@ function computeAnalytics(prs) {
 }
 
 function renderAnalyticsPanel() {
-  const openPRs = allPRs.filter(p => p.state === 'OPEN' || p.state === 'open');
+  const openPRs = allPRs.filter(p => (p.state === 'OPEN' || p.state === 'open') && !watchOnlyRepos.hasOwnProperty(p.repo));
   const { activity, byRepo, ageBuckets, responseTimes, avgResponseMs } = computeAnalytics(openPRs);
 
   // Activity
