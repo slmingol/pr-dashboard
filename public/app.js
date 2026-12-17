@@ -2004,15 +2004,33 @@ function renderAnalyticsPanel() {
   // Response time
   const rtEl = document.getElementById('analytics-activity');
   if (avgResponseMs != null) {
+    const sorted_rt = [...responseTimes].sort((a, b) => b.ms - a.ms);
+    const breakdown = sorted_rt.map(r => {
+      const days = (r.ms / 86400000).toFixed(1);
+      const repo = r.repo.split('/')[1] || r.repo;
+      const title = r.title.length > 48 ? r.title.slice(0, 48) + '…' : r.title;
+      return `<div style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.15rem 0;font-size:0.78rem;color:var(--text-muted)">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(r.title)}">${escapeHtml(repo)}#${r.number} — ${escapeHtml(title)}</span>
+        <span style="flex-shrink:0;color:${r.ms > 7*86400000 ? 'var(--danger)' : r.ms > 2*86400000 ? 'var(--yellow)' : 'var(--success)'}">${days}d</span>
+      </div>`;
+    }).join('');
     rtEl.insertAdjacentHTML('beforeend', `
       <div class="analytics-stat-row" style="margin-top:0.5rem;border-top:1px solid var(--border);padding-top:0.5rem">
         <span class="analytics-stat-label">Avg response time</span>
-        <span class="analytics-stat-value" style="color:var(--yellow)">${fmtDuration(avgResponseMs)}</span>
+        <span class="analytics-stat-value" style="color:var(--yellow);cursor:pointer" id="rt-toggle" title="Click to expand">${fmtDuration(avgResponseMs)} ▾</span>
       </div>
       <div class="analytics-stat-row">
         <span class="analytics-stat-label">Reviews with timing</span>
         <span class="analytics-stat-value">${responseTimes.length}</span>
-      </div>`);
+      </div>
+      <div id="rt-breakdown" style="display:none;margin-top:0.4rem;border-top:1px solid var(--border);padding-top:0.4rem">${breakdown}</div>`);
+    document.getElementById('rt-toggle')?.addEventListener('click', () => {
+      const el = document.getElementById('rt-breakdown');
+      const toggle = document.getElementById('rt-toggle');
+      const open = el.style.display === 'none';
+      el.style.display = open ? 'block' : 'none';
+      toggle.textContent = toggle.textContent.replace(open ? '▾' : '▴', open ? '▴' : '▾');
+    });
   }
 
   // Repos table (top 10 by PR count)
