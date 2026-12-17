@@ -1954,13 +1954,19 @@ function computeAnalytics(prs) {
   const avgResponseMs = responseTimes.length
     ? responseTimes.reduce((s, r) => s + r.ms, 0) / responseTimes.length
     : null;
+  const medianResponseMs = (() => {
+    if (!responseTimes.length) return null;
+    const sorted = [...responseTimes].map(r => r.ms).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  })();
 
-  return { activity, byRepo, ageBuckets, responseTimes, avgResponseMs };
+  return { activity, byRepo, ageBuckets, responseTimes, avgResponseMs, medianResponseMs };
 }
 
 function renderAnalyticsPanel() {
   const openPRs = allPRs.filter(p => (p.state === 'OPEN' || p.state === 'open') && !watchOnlyRepos.hasOwnProperty(p.repo));
-  const { activity, byRepo, ageBuckets, responseTimes, avgResponseMs } = computeAnalytics(openPRs);
+  const { activity, byRepo, ageBuckets, responseTimes, avgResponseMs, medianResponseMs } = computeAnalytics(openPRs);
 
   // Activity
   const activityEl = document.getElementById('analytics-activity');
@@ -2016,8 +2022,8 @@ function renderAnalyticsPanel() {
     }).join('');
     rtEl.insertAdjacentHTML('beforeend', `
       <div class="analytics-stat-row" style="margin-top:0.5rem;border-top:1px solid var(--border);padding-top:0.5rem">
-        <span class="analytics-stat-label">Avg response time</span>
-        <span class="analytics-stat-value" style="color:var(--yellow);cursor:pointer" id="rt-toggle" title="Click to expand">${fmtDuration(avgResponseMs)} ▾</span>
+        <span class="analytics-stat-label">Median response time</span>
+        <span class="analytics-stat-value" style="color:var(--yellow);cursor:pointer" id="rt-toggle" title="Click to expand">${fmtDuration(medianResponseMs)} <span style="color:var(--text-muted);font-size:0.8em">(avg ${fmtDuration(avgResponseMs)})</span> ▾</span>
       </div>
       <div class="analytics-stat-row">
         <span class="analytics-stat-label">Reviews with timing</span>
