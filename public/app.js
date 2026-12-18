@@ -488,7 +488,7 @@ function renderPRs(prs, showHidden = false) {
           <h2 class="repo-name">📦 ${repo}</h2>
           <span class="repo-count">${countLabel}</span>
           ${isWatchOnly ? '<span class="state-badge state-watch">WATCH</span>' : ''}
-          ${isWatchOnly ? `<button class="btn btn-small btn-muted" onclick="hideAllRepoPRs('${repo}')" title="Hide all visible PRs in this repo" style="font-size:0.72rem;padding:1px 7px">Hide all</button>` : ''}
+          ${isWatchOnly ? `<button class="btn btn-small btn-muted" onclick="hideAllRepoPRs('${repo}')" title="Hide all visible PRs in this repo" style="font-size:0.72rem;padding:1px 7px">🙈 Hide all</button>` : ''}
           <button class="btn btn-small ${isWatchOnly ? 'btn-info' : 'btn-muted'}" onclick="toggleWatchOnlyRepo('${repo}')" title="${isWatchOnly ? 'Remove watch-only — re-enable review actions' : 'Set as watch-only — disable review actions for this repo'}">
             ${isWatchOnly ? '👁 Watching' : '👁'}
           </button>
