@@ -256,24 +256,31 @@ function showToast(message, type = 'info', title = '', duration = 5000) {
 function renderPerfBar() {
   if (!lastPerfData) return;
   const p = lastPerfData;
+  const fmt = ms => ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+  const total = (p.cacheHits ?? 0) + (p.cacheMisses ?? 0);
+  const allCached = p.cacheMisses === 0;
   const parts = [];
-  if (lastRefreshWallMs != null) parts.push(`refresh: ${(lastRefreshWallMs/1000).toFixed(1)}s`);
-  if (p.ghFetchMs != null)        parts.push(`GH: ${(p.ghFetchMs/1000).toFixed(1)}s`);
-  if (p.ghAvgMs != null)          parts.push(`avg: ${(p.ghAvgMs/1000).toFixed(1)}s`);
-  if (p.cacheHits != null)        parts.push(`${p.cacheHits}/${(p.cacheHits + p.cacheMisses)} cached`);
-  if (p.rateInfo?.listHits != null) {
-    const total = p.rateInfo.listHits + p.rateInfo.listMisses;
-    parts.push(`${p.rateInfo.listHits}/${total} repos cached`);
+  if (lastRefreshWallMs != null) parts.push(`refresh: ${fmt(lastRefreshWallMs)}`);
+  if (!allCached && p.ghFetchMs != null) {
+    const avgStr = p.ghSamples > 1 ? ` · avg: ${fmt(p.ghAvgMs)}` : '';
+    parts.push(`GH: ${fmt(p.ghFetchMs)}${avgStr}`);
+  }
+  if (total > 0) parts.push(allCached ? `${total} cached` : `${p.cacheHits}/${total} cached`);
+  if (p.rateInfo && p.rateInfo.listMisses != null) {
+    const total = (p.rateInfo.listHits ?? 0) + (p.rateInfo.listMisses ?? 0);
+    const hits = p.rateInfo.listHits ?? 0;
+    parts.push(hits === total ? `${total} repos cached` : `${hits}/${total} repos cached`);
   }
   if (p.rateInfo?.rest) {
     const rl = p.rateInfo.rest;
     parts.push(`REST: ${rl.remaining?.toLocaleString()}/${rl.limit?.toLocaleString()}`);
   }
   if (lastAutoRefreshAt != null) {
-    const agoMin = Math.round((Date.now() - lastAutoRefreshAt) / 60000);
-    parts.push(`auto: ${agoMin}m ago`);
+    const agoMs = Date.now() - lastAutoRefreshAt;
+    const agoMin = Math.round(agoMs / 60000);
+    parts.push(`auto: ${agoMin === 0 ? 'just now' : `${agoMin}m ago`}`);
   }
-  document.getElementById('perf-bar').textContent = parts.join(' · ');
+  document.getElementById('perf-bar').textContent = parts.join('  ·  ');
 }
 
 // Fetch PRs from API
@@ -480,6 +487,7 @@ function renderPRs(prs, showHidden = false) {
         <div class="repo-header${isWatchOnly ? ' repo-watch-only' : ''}">
           <h2 class="repo-name">📦 ${repo}</h2>
           <span class="repo-count">${countLabel}</span>
+          ${isWatchOnly ? '<span class="state-badge state-watch">WATCH</span>' : ''}
           ${isWatchOnly ? `<button class="btn btn-small btn-muted" onclick="hideAllRepoPRs('${repo}')" title="Hide all visible PRs in this repo" style="font-size:0.72rem;padding:1px 7px">🙈 Hide all</button>` : ''}
           <button class="btn btn-small ${isWatchOnly ? 'btn-info' : 'btn-muted'}" onclick="toggleWatchOnlyRepo('${repo}')" title="${isWatchOnly ? 'Remove watch-only — re-enable review actions' : 'Set as watch-only — disable review actions for this repo'}">
             ${isWatchOnly ? '👁 Watching' : '👁'}
@@ -534,7 +542,7 @@ function renderPRs(prs, showHidden = false) {
       const authorHtml = pr.author?.login
         ? isTeamMember
           ? `<span class="author-team-badge" title="Bandwidth PaaS team member">&#9733; ${pr.author.login}</span>`
-          : `<span style="color:var(--text-muted)">${pr.author.login}</span>`
+          : `👤 ${pr.author.login}`
         : '';
 
       html += `
@@ -545,9 +553,9 @@ function renderPRs(prs, showHidden = false) {
               ${hasRealTitle ? `<span class="pr-title">${pr.title}</span>` : ''}
               <span class="pr-meta-inline">
                 ${authorHtml}
-                ${updatedLabel ? `<span style="color:var(--text-tertiary)">· ${updatedLabel}</span>` : ''}
-                ${reviewDecision ? `<span style="color:var(--text-tertiary)">· ${reviewDecision}</span>` : ''}
-                ${mergeable ? `<span style="color:var(--text-tertiary)">· ${mergeable}</span>` : ''}
+                ${updatedLabel ? `• 📅 ${updatedLabel}` : ''}
+                ${reviewDecision ? `• ${reviewDecision}` : ''}
+                ${mergeable ? `• ${mergeable}` : pr.metadata ? '• ❓' : ''}
               </span>
               <span class="state-badge state-${state.toLowerCase()}">${state.replace('_', ' ')}</span>
               ${reviewBadge}
@@ -566,15 +574,10 @@ function renderPRs(prs, showHidden = false) {
               <button class="btn btn-small btn-primary" onclick="viewDetails('${owner}', '${repoName}', '${number}')" title="View PR description and details">Details</button>
               <button class="btn btn-small btn-info" onclick="viewDiff('${owner}', '${repoName}', '${number}', event)" title="${isWatchOnly ? 'View code changes (⌘/Ctrl+click to unlock review actions)' : 'View code changes'}">Diff</button>
               ${!isWatchOnly ? `
-              <div class="pr-overflow" id="po-${owner}-${repoName}-${number}">
-                <button class="btn btn-small btn-muted" onclick="togglePrOverflow('po-${owner}-${repoName}-${number}')" title="More actions">···</button>
-                <div class="pr-overflow-menu hidden">
-                  <button class="btn btn-small btn-success" onclick="checkoutPR('${owner}', '${repoName}', '${number}');togglePrOverflow('po-${owner}-${repoName}-${number}')" title="Checkout this PR branch locally">Checkout</button>
-                  <button class="btn btn-small btn-warning" onclick="addComment('${owner}', '${repoName}', '${number}');togglePrOverflow('po-${owner}-${repoName}-${number}')" title="Add a comment to this PR">Comment</button>
-                  <button class="btn btn-small btn-success" onclick="reviewPR('${owner}', '${repoName}', '${number}', 'approve');togglePrOverflow('po-${owner}-${repoName}-${number}')" title="Approve this PR">✓ Approve</button>
-                  <button class="btn btn-small btn-danger" onclick="reviewPR('${owner}', '${repoName}', '${number}', 'request-changes');togglePrOverflow('po-${owner}-${repoName}-${number}')" title="Request changes on this PR">✗ Changes</button>
-                </div>
-              </div>
+              <button class="btn btn-small btn-success" onclick="checkoutPR('${owner}', '${repoName}', '${number}')" title="Checkout this PR branch locally">Checkout</button>
+              <button class="btn btn-small btn-warning" onclick="addComment('${owner}', '${repoName}', '${number}')" title="Add a comment to this PR">Comment</button>
+              <button class="btn btn-small btn-success" onclick="reviewPR('${owner}', '${repoName}', '${number}', 'approve')" title="Approve this PR">✓</button>
+              <button class="btn btn-small btn-danger" onclick="reviewPR('${owner}', '${repoName}', '${number}', 'request-changes')" title="Request changes on this PR">✗</button>
               ` : ''}
               <a href="${pr.url}" target="_blank" class="btn btn-small btn-muted" title="Open PR in GitHub">Open →</a>
             </div>
@@ -1637,14 +1640,14 @@ function toggleTheme() {
   const root = document.documentElement;
   const themeToggle = document.getElementById('theme-toggle');
   const isLight = root.classList.contains('light-mode');
-
+  
   if (isLight) {
     root.classList.remove('light-mode');
-    themeToggle.textContent = '🌙 Toggle theme';
+    themeToggle.textContent = '🌙';
     localStorage.setItem('theme', 'dark');
   } else {
     root.classList.add('light-mode');
-    themeToggle.textContent = '☀️ Toggle theme';
+    themeToggle.textContent = '☀️';
     localStorage.setItem('theme', 'light');
   }
 }
@@ -1653,40 +1656,16 @@ function toggleTheme() {
 function loadTheme() {
   const savedTheme = localStorage.getItem('theme');
   const themeToggle = document.getElementById('theme-toggle');
-
+  
   if (savedTheme === 'light') {
     document.documentElement.classList.add('light-mode');
-    themeToggle.textContent = '☀️ Toggle theme';
+    themeToggle.textContent = '☀️';
   } else {
-    themeToggle.textContent = '🌙 Toggle theme';
+    themeToggle.textContent = '🌙';
   }
 }
-
-function togglePrOverflow(id) {
-  document.querySelectorAll('.pr-overflow-menu:not(.hidden)').forEach(el => {
-    if (el.closest('.pr-overflow')?.id !== id) el.classList.add('hidden');
-  });
-  const container = document.getElementById(id);
-  container?.querySelector('.pr-overflow-menu')?.classList.toggle('hidden');
-}
-
-function toggleSettingsMenu() {
-  const dd = document.getElementById('settings-dropdown');
-  if (dd) dd.classList.toggle('hidden');
-}
-
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.pr-overflow')) {
-    document.querySelectorAll('.pr-overflow-menu:not(.hidden)').forEach(el => el.classList.add('hidden'));
-  }
-  if (!e.target.closest('#settings-menu')) {
-    const dd = document.getElementById('settings-dropdown');
-    if (dd) dd.classList.add('hidden');
-  }
-});
 
 // Event listeners
-document.getElementById('settings-menu-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettingsMenu(); });
 document.getElementById('keyboard-help-btn').addEventListener('click', showKeyboardHelp);
 document.getElementById('perf-bar').addEventListener('click', () => { if (lastPerfData) showPerfHelp(); });
 document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
@@ -2094,29 +2073,11 @@ function renderAnalyticsPanel() {
     </table>`;
 }
 
-function openAnalyticsDrawer() {
-  const panel = document.getElementById('analytics-panel');
-  const overlay = document.getElementById('analytics-overlay');
-  panel.classList.add('open');
-  overlay.classList.add('open');
-  renderAnalyticsPanel();
-  const dd = document.getElementById('settings-dropdown');
-  if (dd) dd.classList.add('hidden');
-}
-
-function closeAnalyticsDrawer() {
-  document.getElementById('analytics-panel').classList.remove('open');
-  document.getElementById('analytics-overlay').classList.remove('open');
-}
-
 document.getElementById('analytics-btn').addEventListener('click', () => {
   const panel = document.getElementById('analytics-panel');
-  if (panel.classList.contains('open')) closeAnalyticsDrawer();
-  else openAnalyticsDrawer();
+  const isHidden = panel.classList.toggle('hidden');
+  if (!isHidden) renderAnalyticsPanel();
 });
-
-document.getElementById('analytics-close-btn').addEventListener('click', closeAnalyticsDrawer);
-document.getElementById('analytics-overlay').addEventListener('click', closeAnalyticsDrawer);
 
 // Initial load
 loadTheme();
