@@ -139,6 +139,22 @@ function resetFilters() {
   filterAndRenderPRs();
 }
 
+// Hide all visible (non-hidden) PRs for a repo
+function hideAllRepoPRs(repo) {
+  const repoPRs = filteredPRs.filter(pr => (pr.repo || pr.repository?.nameWithOwner) === repo);
+  let count = 0;
+  repoPRs.forEach(pr => {
+    const prId = `${pr.repo}#${pr.number}`;
+    if (!hiddenPRs[prId]) {
+      hiddenPRs[prId] = { hiddenAt: new Date().toISOString() };
+      count++;
+    }
+  });
+  saveHiddenPRs();
+  showToast(`Hidden ${count} PR${count !== 1 ? 's' : ''} in ${repo.split('/')[1] || repo}`, 'success', '', 2500);
+  filterAndRenderPRs();
+}
+
 // Toggle PR hidden state
 function toggleHidePR(prId, owner, repo, number) {
   if (hiddenPRs[prId]) {
@@ -472,6 +488,7 @@ function renderPRs(prs, showHidden = false) {
           <h2 class="repo-name">📦 ${repo}</h2>
           <span class="repo-count">${countLabel}</span>
           ${isWatchOnly ? '<span class="state-badge state-watch">WATCH</span>' : ''}
+          ${isWatchOnly ? `<button class="btn btn-small btn-muted" onclick="hideAllRepoPRs('${repo}')" title="Hide all visible PRs in this repo" style="font-size:0.72rem;padding:1px 7px">Hide all</button>` : ''}
           <button class="btn btn-small ${isWatchOnly ? 'btn-info' : 'btn-muted'}" onclick="toggleWatchOnlyRepo('${repo}')" title="${isWatchOnly ? 'Remove watch-only — re-enable review actions' : 'Set as watch-only — disable review actions for this repo'}">
             ${isWatchOnly ? '👁 Watching' : '👁'}
           </button>
