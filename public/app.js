@@ -257,18 +257,23 @@ function renderPerfBar() {
   if (!lastPerfData) return;
   const p = lastPerfData;
   const parts = [];
-  if (lastAutoRefreshAt != null) {
-    const agoMs = Date.now() - lastAutoRefreshAt;
-    const agoMin = Math.round(agoMs / 60000);
-    parts.push(`Updated ${agoMin === 0 ? 'just now' : `${agoMin}m ago`}`);
-  } else if (lastRefreshWallMs != null) {
-    parts.push('Updated just now');
+  if (lastRefreshWallMs != null) parts.push(`refresh: ${(lastRefreshWallMs/1000).toFixed(1)}s`);
+  if (p.ghFetchMs != null)        parts.push(`GH: ${(p.ghFetchMs/1000).toFixed(1)}s`);
+  if (p.ghAvgMs != null)          parts.push(`avg: ${(p.ghAvgMs/1000).toFixed(1)}s`);
+  if (p.cacheHits != null)        parts.push(`${p.cacheHits}/${(p.cacheHits + p.cacheMisses)} cached`);
+  if (p.rateInfo?.listHits != null) {
+    const total = p.rateInfo.listHits + p.rateInfo.listMisses;
+    parts.push(`${p.rateInfo.listHits}/${total} repos cached`);
   }
   if (p.rateInfo?.rest) {
     const rl = p.rateInfo.rest;
     parts.push(`REST: ${rl.remaining?.toLocaleString()}/${rl.limit?.toLocaleString()}`);
   }
-  document.getElementById('perf-bar').textContent = parts.join('  ·  ');
+  if (lastAutoRefreshAt != null) {
+    const agoMin = Math.round((Date.now() - lastAutoRefreshAt) / 60000);
+    parts.push(`auto: ${agoMin}m ago`);
+  }
+  document.getElementById('perf-bar').textContent = parts.join(' · ');
 }
 
 // Fetch PRs from API
